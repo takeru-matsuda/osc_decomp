@@ -1,0 +1,151 @@
+# OSC-DECOMP reference
+
+[Getting started](../README.md)
+
+## Fitting a model
+
+`osc_decomp(Y,fs,MAX_OSC)` uses multitaper spectral initialization over the full frequency range. The univariate initializer uses the power spectrum. For multiple channels, peaks in the summed channel power seed the frequencies, and the leading eigenvector of the cross-spectral matrix at each seed supplies its initial spatial loadings. To choose the likelihood explicitly, pass `'whittle'` or `'kalman'` as the fourth argument. When the objective is omitted, univariate series with fewer than 500 samples and multivariate series with fewer than 200 samples use the Kalman likelihood. Longer series use Whittle.
+
+### Choosing the fitting solver
+
+`'Solver','fmincon'` is the default for Whittle and Kalman fits. For exploratory fits, append `'Solver','fminunc'` to use the quasi-Newton solver. Both solvers use the same spectral initialization, three starting points and analytic likelihood gradients. The `fminunc` path enforces the finite parameter bounds through a logistic transformation. It can run faster and can reach a different local optimum. One solver choice applies to every K in the call.
+
+```matlab
+[param,aic] = osc_decomp(Y,fs,5,'whittle',[1 40],'Solver','fminunc');
+```
+
+Place named options after the positional arguments. For example, `osc_decomp(Y,fs,'Solver','fminunc')` uses the default maximum K of 5 and automatic likelihood selection. `'Solver'` and `'FixedOrder'` can appear in either order.
+
+### Choosing a frequency range (Hz)
+
+With `'whittle'` as the fourth argument, the optional fifth argument is an inclusive frequency range in Hz and the optional sixth is the Fourier-bin stride.
+For a recording stored in your own `eeg_raw` array (25 channels × samples × trials at 500 Hz), fit the first trial as follows:
+
+```matlab
+Y = eeg_raw(:,:,1);
+Y = Y - mean(Y,2);
+[param,aic,mu,V,phase] = osc_decomp(Y,500,5,'whittle',[1 40]);
+[~,selectedK] = min(aic);
+frequenciesHz = param(selectedK,selectedK+(1:selectedK));
+```
+
+- By default the third argument is the maximum oscillator count and all models from 1 to that count are fitted. Append `'FixedOrder',true` to fit only the specified K, as in `osc_decomp(Y,fs,10,'whittle',[1 40],'FixedOrder',true)`. The outputs for a fixed K are a single parameter row, scalar AIC, state means (2K × T), state covariances (2K × 2K × T) and phases (K × T). The plotting functions accept either output format.
+- An omitted frequency range, `[]`, or `[0 fs/2]` selects the full spectrum. A narrower range requires Whittle. Its limits must satisfy `0 <= low < high <= fs/2` and contain a Fourier bin.
+- A restricted interval selects the observed Fourier coefficients entering the likelihood. Oscillator centers may move outside that interval. The stride defaults to 1, which uses every in-band bin for optimization. A stride greater than 1 requires Whittle. For example, `[1 40],2` uses every second bin starting at the first one in the band. For a full-band fit with a stride of 2, pass `[],2`. AIC is computed as `-2*logL + 2*numberOfParameters` at the fitted parameters. Kalman fits use the exact time-domain Gaussian log likelihood. Whittle fits use the sum over the Fourier bins used in optimization, including the same band and stride. DC and the even-length Nyquist bin have half weight when present. Whittle scores omit additive constants independent of the model. Compare orders using the same likelihood and observations.
+- The smoothed means, covariances and phases condition on the full input time series at the fitted parameters. No resampling or band-pass filtering is applied. The observation model assumes zero-mean data. Demean each channel when this is appropriate for the recording.
+- The estimator uses reversible spatial scaling, explicit positive noise and damping bounds, and QR-based Whittle and Kalman calculations. It supports both full-range objectives and restricted Whittle fits with white observation noise. Both likelihoods supply analytic gradients to the optimizer. Kalman fits evaluate the exact likelihood with a square-root filter. Short single-channel fits use the equivalent stationary covariance for the gradient when it is well conditioned. All other Kalman gradients differentiate the filter recursions. With `fmincon`, frequency-scaled SQP refines the best start if a Whittle fit stops short of the optimality criterion or a Kalman fit reaches its iteration or evaluation limit. When SQP makes little progress on a Whittle fit with a peak narrower than the Fourier-bin spacing, the code tries a coordinate refinement using analytic derivatives. It also tries this refinement after an iteration-limit or step-size stop. It accepts the refined point only if the likelihood is at least as good to numerical precision and the box-projected gradient meets the optimality tolerance. With `fminunc`, the best start is retried using the same solver if it stops short of its optimality criterion in transformed coordinates. MATLAB reports the solver and exit flag when the best fit still falls short of that criterion. In-band initial frequencies require at least one Fourier bin per requested oscillator. A fit requires at least `max(32,size(Y,1))` observations.
+- The public channel-1 normalization cannot represent an oscillator with exactly zero loading on channel 1 and nonzero loading elsewhere. The estimator reports this case when exporting the result. A different first channel can supply the phase reference.
+
+## Extracting fitted components
+
+The [README example](../README.md#fit-your-own-data) produces `param`, `mu`, `V`, `phase`, the selected order `K`, and its `2*K` rows of smoothed states. Oscillator `k` occupies state rows `2*k-1` and `2*k`. Channel 1 defines the phase reference. The odd state row is its waveform on that channel. The damping factor is the fraction of the oscillator amplitude retained after one sample in the absence of innovations.
+
+For the selected model, the first `3*K` parameters are the damping factors, center frequencies in Hz and innovation variances (one per oscillator in each group). The next `2*(J-1)*K` entries are spatial loadings for channels 2 through `J`. The last fitted parameter is the white observation noise variance shared by the channels. Trim the row to this model's size before using `fit(end)`, because rows for smaller orders are padded with zeros.
+
+```matlab
+J = size(Y,1);
+fit = param(K,1:((2*J+1)*K+1));
+loadings = fit(3*K+1:end-1);
+H = oscutil.osc_observation_matrix(loadings,J,K);
+
+k = 1;                              % Choose any oscillator from 1 to K
+pair = [2*k-1, 2*k];
+waveformByChannel = H(:,pair)*states(pair,:);  % Channels by samples
+fittedSignal = H*states;                       % Sum of all waveforms on each channel
+```
+
+To obtain amplitude and phase for the same oscillator on every channel, combine its two coordinates with the corresponding loadings. The real part of `zByChannel` equals `waveformByChannel`.
+
+```matlab
+z = complex(states(pair(1),:),states(pair(2),:));
+gain = complex(H(:,pair(1)),-H(:,pair(2)));
+zByChannel = gain*z;
+amplitudeByChannel = abs(zByChannel);
+phaseByChannel = angle(zByChannel);             % Radians in [-pi, pi]
+phaseByChannel(amplitudeByChannel==0) = NaN;   % Phase is undefined at zero amplitude
+```
+
+At sample `t`, `V(pair,pair,t,K)` is the 2 × 2 smoothed state covariance for oscillator `k`. For example, `sqrt(V(pair(1),pair(1),t,K))` is the pointwise standard deviation of its waveform on channel 1. The parameter confidence intervals reported by the demos are described under [Confidence intervals](#confidence-intervals).
+
+With `'FixedOrder',true`, use the requested oscillator count for `K` and model index `1` for the parameter row and the model dimension of `mu`, `V` and `phase`.
+
+## Plotting the fitted spectrum
+
+`osc_spectrum_plot` opens one figure per channel. The gray line is the observed periodogram and the blue line is the sum of the oscillator spectra and white observation noise. The vertical axis shows power density per radian/sample on a logarithmic scale. A dot marks the positive-frequency oscillator with the largest component density at its own center within the displayed range for that channel.
+
+The default view covers zero through the Nyquist frequency. Use `FrequencyRange` to zoom the display and `ShowComponents` to overlay the individual oscillators and noise. These options affect the figure only. The following call plots a univariate fit sampled at 160 Hz:
+
+```matlab
+osc_spectrum_plot(y,160,a,f,sigma2,tau2,[], ...
+    'FrequencyRange',[0 40],'ShowComponents',true);
+```
+
+For a multivariate fit, pass the fitted loadings as the seventh argument. To label the dominant oscillator by period for annual data, pass `'PeakLabel',@(f) sprintf('%.2f years',1/f)`.
+
+## Confidence intervals
+
+Oz, lynx and sunspot report approximate 95% Wald confidence intervals at the AIC-selected fit. The estimates, AIC and observed Hessian all use the same likelihood. Oz uses the 1–40 Hz Whittle likelihood, sunspot uses full-band Whittle, and lynx uses the exact Kalman likelihood. Whittle curvature is computed by differentiating the analytic score on the fitted Fourier bins with the same weights and stride. The Kalman Hessian uses analytic second derivatives. Both use the summed negative log likelihood.
+
+The parameter covariance comes from inverting the observed Hessian after diagonal scaling for numerical conditioning. When the fitted observation noise variance is effectively zero and the likelihood improves toward zero, the demo reports intervals conditional on holding this nuisance variance at its fitted value. The boundary check requires a positive noise score and a distance to zero of at most `eps^(1/3)` in local curvature units. A singular or indefinite information matrix for the free parameters gives an explicit unavailable result. The intervals are local approximations conditional on the selected order. Weak components and fits near a parameter boundary can give inaccurate coverage.
+
+Frequency intervals use the estimated frequency plus or minus 1.96 standard errors, intersected with zero to Nyquist. Period bounds are their reciprocals in reverse order, with an infinite upper bound when the frequency interval reaches zero. For sunspots, the phase difference is the angle of the southern loading pair relative to the north, and the lag in years is the phase in radians divided by `2*pi*frequency`. The delta method propagates the joint covariance of both loadings and the frequency. Angle bounds are shown on a continuous branch around the estimate. An interval spanning a full cycle is displayed as 0 to 360 degrees. The lag interval is unavailable if the phase interval spans a cycle or the frequency interval reaches zero. The bands in the waveform and phase plots describe uncertainty in the smoothed states at each time point.
+
+## Examples
+
+| Script | Example |
+| --- | --- |
+| [demo_lynx.m](../examples/demo_lynx.m) | Univariate Canadian lynx population series. |
+| [demo_eeg_Oz.m](../examples/demo_eeg_Oz.m) | Fit K = 1 through 10 to 10 s of eyes-closed EEG at Oz over 1–40 Hz. Select the minimum in-band AIC and report the selected frequencies, confidence intervals and run times. |
+| [demo_eeg_20ch.m](../examples/demo_eeg_20ch.m) | Compare K = 1 through 10 for the joint fit to 20 electrodes from the same 10 s interval over 1–40 Hz. Report the lowest-AIC order in that range, flag a minimum at the upper limit, and plot component RMS and channel spectra for the selected model. |
+| [demo_sunspot.m](../examples/demo_sunspot.m) | Multivariate northern and southern sunspot series. |
+| [twin_uni.m](../examples/twin_uni.m), [twin_multi.m](../examples/twin_multi.m) | Simulate three oscillators. Display AIC by model order, the selected K, and the simulated and estimated frequencies in Hz. |
+
+Run any example by substituting its filename here:
+
+```matlab
+oscRoot = fileparts(which('osc_decomp'));
+run(fullfile(oscRoot,'examples','demo_sunspot.m'));
+```
+
+The two EEG demos share `EEGExampleData_20ch_10s.mat`, a 20 × 1,600 matrix containing the first 10 seconds of PhysioNet S001R02 at 160 Hz. Its rows are Fp1, Fp2, F7, F3, Fz, F4, F8, T7, C3, Cz, C4, T8, P7, P3, Pz, P4, P8, O1, Oz and O2. This selection adds Oz to the conventional 19 scalp sites. The 1–40 Hz band contains 391 Fourier bins spaced 0.1 Hz apart. On MATLAB R2024b, the 10-second Oz demo selected K = 5. In the joint 20-channel demo, AIC fell at every order through K = 10, including a drop of 958.37 from K = 9 to K = 10. The selected order is the upper end of the tested range. The 20-channel fit uses the complex cross-spectra and estimates a separate loading pair per oscillator and electrode, with Fp1 as the phase reference. The heatmap reports component RMS integrated over 1-40 Hz in microvolts, and the spectral figure shows the 20 observed and fitted marginal spectra.
+
+## Example data sources and reuse
+
+- **EEG.** The 10-second extract from PhysioNet S001R02 is distributed under the Open Data Commons Attribution License v1.0. The accompanying notice describes the channel selection, units and conversion. [EEG attribution and license](../examples/data/EEG_DATA_SOURCE.txt)
+- **Sunspots.** `NorthSouthSunspotData.mat` contains monthly northern and southern hemisphere counts from January 1992 through August 2016. Credit WDC-SILSO, Royal Observatory of Belgium, Brussels. SILSO distributes the data under CC BY-NC 4.0, which permits attributed, noncommercial reuse. The two-row MATLAB extract includes the values originally reported for April through August 2016. [SILSO dataset](https://doi.org/10.24414/qnza-ac80) · [Series description](https://www.sidc.be/SILSO/infosnmhem) · [License](https://creativecommons.org/licenses/by-nc/4.0/)
+- **Lynx.** `CanadianLynxData.mat` contains 114 annual Canadian lynx trapping counts for 1821–1934. All observations match the series documented by R, which cites Brockwell and Davis (1991), series G, p. 557. [Series documentation](https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/lynx.html)
+
+## Package layout
+
+| Location | What you will find |
+| --- | --- |
+| Package root | One fitting function, `osc_decomp`, and three plotting functions. [Contents.m](../Contents.m) lists their names. |
+| [examples/](../examples/) | Runnable EEG, lynx, sunspot and simulation scripts. |
+| [examples/data/](../examples/data/) | Sample recordings and [EEG attribution and license](../examples/data/EEG_DATA_SOURCE.txt). |
+| [+oscutil/](../+oscutil/) | Model calculations and low-level helpers, including component spectra, observation matrices, smoothing and likelihood Hessians. |
+| [private/](../private/) | Shared spectral initializer, Whittle and Kalman estimation routines, and argument handling. MATLAB locates them automatically. |
+| [tests/](../tests/) | Regression tests for estimation, frequency selection, and outputs. |
+
+Call the fitting and plotting functions by their usual names. If your scripts call helpers directly, prefix the function name with `oscutil.`, for example `oscutil.osc_component_spectrum(a,theta,H,freq)` or `oscutil.osc_smooth(Y,fs,param)`. Use `which osc_decomp -all` to check the active MATLAB path.
+
+## Tests
+
+After adding the package root to the MATLAB path, run:
+
+```matlab
+oscRoot = fileparts(which('osc_decomp'));
+addpath(fullfile(oscRoot,'tests'));
+test_kalman_gradient
+test_whittle_hessian
+test_frequency_range
+test_spectrum_plot
+test_twin_stalled_fit
+```
+
+Run `test_demo_hessian_intervals('lynx')` to check the getting-started demo, including launch from a fresh package folder and all three figures. Calling `test_demo_hessian_intervals` without an argument refits the Oz, lynx and sunspot examples. `test_demo_eeg_20ch` runs the full 20-channel demo and independently checks the joint in-band AIC for each candidate K.
+
+## References
+
+1. T. Matsuda and F. Komaki. Time series decomposition into oscillation components and phase estimation. *Neural Computation*, Vol. 29, pp. 332–367, 2017.
+2. T. Matsuda and F. Komaki. Multivariate time series decomposition into oscillation components. *Neural Computation*, Vol. 29, pp. 2055–2075, 2017.
+3. T. Matsuda, F. Homae, H. Watanabe, G. Taga and F. Komaki. Oscillator decomposition of infant fNIRS data. *PLOS Computational Biology*, 2022.

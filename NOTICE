@@ -1,0 +1,20 @@
+OSC-DECOMP software and example data
+
+MATLAB source code
+The OSC-DECOMP MATLAB code and accompanying documentation are licensed
+under the MIT License. See LICENSE for the full text.
+
+Example data
+Each dataset under examples/data/ is governed by its own terms.
+
+EEGExampleData_20ch_10s.mat is an extract from the PhysioNet EEG Motor
+Movement/Imagery Dataset, distributed under the Open Data Commons Attribution
+License v1.0. See examples/data/EEG_DATA_SOURCE.txt for attribution and terms.
+
+NorthSouthSunspotData.mat contains monthly hemispheric sunspot numbers from
+WDC-SILSO, Royal Observatory of Belgium, Brussels. CC BY-NC 4.0 permits
+attributed, noncommercial reuse. https://creativecommons.org/licenses/by-nc/4.0/
+
+CanadianLynxData.mat contains annual Canadian lynx trapping counts. No
+dataset-specific license is stated for this series. See the data sources and
+reuse section in docs/reference.md for provenance.

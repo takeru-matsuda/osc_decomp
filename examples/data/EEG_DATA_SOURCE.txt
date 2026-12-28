@@ -1,0 +1,77 @@
+EEG examples for OSC-DECOMP
+===========================
+
+Data source
+-----------
+Gerwin Schalk (2009). EEG Motor Movement/Imagery Dataset, version 1.0.0.
+PhysioNet. https://doi.org/10.13026/C28G6P
+Original EDF: https://physionet.org/files/eegmmidb/1.0.0/S001/S001R02.edf
+SHA-256: 31a95e0a880e6c3d89960d9d62c144f24cc4e9f5d7e93c7f864ef61cd49e847e
+
+Subject S001, run R02, eyes-closed resting baseline, 160 Hz. The scalp
+signals were extracted by label and converted to microvolts with the EDF
+physical and digital calibrations. They retain the recorded reference.
+The demos subtract each electrode's time mean before fitting.
+
+Bundled extract
+---------------
+EEGExampleData_20ch_10s.mat contains the first 10 seconds [0,10) of the
+source EDF, samples 1 through 1600. The variable eeg is a 20 x 1600 double
+matrix of calibrated samples. The variable fs is the sampling frequency. channel_labels identifies rows in this order:
+
+  Fp1 Fp2 F7 F3 Fz F4 F8 T7 C3 Cz C4 T8 P7 P3 Pz P4 P8 O1 Oz O2
+
+These are the conventional 19 scalp sites of the 10-20 system plus Oz.
+T7/T8 and P7/P8 correspond to the older T3/T4 and T5/T6 names.
+The metadata includes the original one-based EDF indices, channel labels,
+source URL, recording interval and data license. Oz is EDF signal 62 and
+row 19 of the extract. The Oz demo reads this row. The 20-channel demo
+reads all rows.
+
+Analysis and plots
+------------------
+Whittle estimation over 1-40 Hz uses 391 bins spaced 0.1 Hz apart.
+Each demo selects its own minimum in-band AIC among K=1,...,10.
+The Oz demo reports approximate
+95% confidence intervals for the frequencies using the same band and plots the smoothed
+components, phases and spectrum. The phase axes initially show the first two seconds
+of the selected segment and can be zoomed out to its full duration. The multivariate demo fits each candidate jointly to all 20 channels.
+For the selected model, it reports the electrode with the largest 1-40 Hz RMS
+for each oscillator and plots the band-integrated RMS values and channel spectra.
+Only the likelihood bins are restricted; fitted centers can lie outside 1-40 Hz.
+The Oz density is per radian/sample; the multichannel figures label the
+one-sided channel spectra in microvolts squared per Hz.
+
+Requires MATLAB with Optimization Toolbox. All example data are bundled.
+
+Data attribution and license
+----------------------------
+Contains information from the EEG Motor Movement/Imagery Dataset,
+https://physionet.org/content/eegmmidb/1.0.0/, which is made available
+under the Open Data Commons Attribution License (ODC-By) v1.0:
+https://opendatacommons.org/licenses/by/1-0/
+
+The bundled EEG extract is supplied under the same ODC-By v1.0 terms. Retain this notice and the license URI when distributing
+the data, and attribute the source when sharing derived figures or results.
+The modifications are the extraction and format conversion described above.
+This data license does not change the license of the OSC-DECOMP source code.
+
+Dataset creators: Gerwin Schalk and colleagues, BCI R&D Program,
+Wadsworth Center, New York State Department of Health. Data collection:
+W. A. Sarnacki; compilation: Aditya Joshi; experimental design:
+D. J. McFarland; oversight: J. R. Wolpaw.
+
+Citations requested by the data provider
+---------------------------------------
+Schalk, G. (2009). EEG Motor Movement/Imagery Dataset (version 1.0.0).
+PhysioNet. https://doi.org/10.13026/C28G6P
+
+Schalk, G., McFarland, D. J., Hinterberger, T., Birbaumer, N., and
+Wolpaw, J. R. (2004). BCI2000: A General-Purpose Brain-Computer Interface
+(BCI) System. IEEE Transactions on Biomedical Engineering,
+51(6), 1034-1043. https://pubmed.ncbi.nlm.nih.gov/15188875/
+
+Pollard, T., Moody, B. E., Lehman, L., Gow, B., Fernandes, C., Xie, C.,
+Johnson, A., Mark, R. G., and Heldt, T. (2026). PhysioNet as a global
+platform for biomedical research. Nature Health.
+https://doi.org/10.1038/s44360-026-00096-z

@@ -1,0 +1,59 @@
+cff-version: 1.2.0
+type: software
+title: "Oscillator Decomposition (OSC-DECOMP)"
+message: >-
+  Please cite the software if you use OSC-DECOMP. For the method, cite the
+  univariate or multivariate paper below, as appropriate for your analysis.
+authors:
+  - family-names: Matsuda
+    given-names: Takeru
+    orcid: "https://orcid.org/0000-0002-1572-5085"
+repository-code: "https://github.com/takeru-matsuda/osc_decomp"
+license: MIT
+references:
+  - type: article
+    title: "Time Series Decomposition into Oscillation Components and Phase Estimation"
+    authors:
+      - family-names: Matsuda
+        given-names: Takeru
+      - family-names: Komaki
+        given-names: Fumiyasu
+    journal: Neural Computation
+    year: 2017
+    volume: 29
+    issue: 2
+    start: 332
+    end: 367
+    doi: "10.1162/NECO_a_00916"
+  - type: article
+    title: "Multivariate Time Series Decomposition into Oscillation Components"
+    authors:
+      - family-names: Matsuda
+        given-names: Takeru
+      - family-names: Komaki
+        given-names: Fumiyasu
+    journal: Neural Computation
+    year: 2017
+    volume: 29
+    issue: 8
+    start: 2055
+    end: 2075
+    doi: "10.1162/neco_a_00981"
+  - type: article
+    title: "Oscillator decomposition of infant fNIRS data"
+    authors:
+      - family-names: Matsuda
+        given-names: Takeru
+      - family-names: Homae
+        given-names: Fumitaka
+      - family-names: Watanabe
+        given-names: Hama
+      - family-names: Taga
+        given-names: Gentaro
+      - family-names: Komaki
+        given-names: Fumiyasu
+    journal: PLOS Computational Biology
+    year: 2022
+    volume: 18
+    issue: 3
+    doi: "10.1371/journal.pcbi.1009985"

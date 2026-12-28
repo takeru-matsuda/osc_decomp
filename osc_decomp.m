@@ -1,27 +1,47 @@
-function [osc_param,osc_AIC,osc_mean,osc_cov,osc_phase] = osc_decomp(Y,fs,MAX_OSC,algorithm,obj_func,ss_interval)
-    arguments
-        Y
-        fs (1,1)
-        MAX_OSC (1,1) {mustBeInteger(MAX_OSC),mustBePositive(MAX_OSC)} = 5
-        algorithm = 'quasi-newton_grad1'
-        obj_func = 'whittle'
-        ss_interval (1,1) {mustBeInteger,mustBePositive} = 1
+function [osc_param,osc_AIC,osc_mean,osc_cov,osc_phase] = osc_decomp(Y,fs,MAX_OSC,varargin)
+% OSC_DECOMP Fit oscillator models to a row vector or channels-by-time matrix.
+% Input:
+%    Y:             Time series (1 x T, or J channels x T)
+%    fs:            Sampling frequency in Hz (scalar)
+%    MAX_OSC:       Maximum number of oscillators (integer), default = 5
+%    Optional, after MAX_OSC:
+%    likelihood:    'whittle' or 'kalman'. If omitted, Kalman is used below 500
+%                   samples for one channel or below 200 for multiple channels,
+%                   and Whittle otherwise (including at the cutoffs).
+%    [lower upper]: Frequency range in Hz fitted by Whittle, default = [0 fs/2]
+%    ss_interval:   Fourier-bin stride for Whittle (integer), default = 1
+%    'Solver':      'fmincon' (default) or 'fminunc' (quasi-Newton in
+%                   transformed coordinates)
+%    'FixedOrder':  true to fit only K = MAX_OSC and return one model slice
+%
+% Output:
+%    osc_param:     Estimated parameters (MAX_OSC x (2J+1)*MAX_OSC+1). Row K holds
+%                   [a_1..a_K, f_1..f_K (Hz), sigma2_1..sigma2_K,
+%                    loading pairs for channels 2..J, tau2], padded with zeros
+%    osc_AIC:       AIC for each K (1 x MAX_OSC); Whittle uses the fitted Fourier bins
+%    osc_mean:      Smoothed state means (2*MAX_OSC x T x MAX_OSC)
+%    osc_cov:       Smoothed state covariances (2*MAX_OSC x 2*MAX_OSC x T x MAX_OSC)
+%    osc_phase:     Oscillator phases in radians (MAX_OSC x T x MAX_OSC)
+%
+% Both likelihoods use multitaper spectral initialization.
+% Example: osc_decomp(Y,fs,5,'whittle',[1 40]) fits K = 1:5 over 1-40 Hz.
+% osc_decomp(Y,fs,'Solver','fminunc') uses the default maximum order and
+% automatic likelihood.
+    if nargin >= 3
+        varargin = [{MAX_OSC},varargin];
     end
-%    warning('off','MATLAB:nearlySingularMatrix')
-%    warning('off','MATLAB:illConditionedMatrix')
-    if nargin < 5
-        if (size(Y,1)==1 && size(Y,2)<500) || (size(Y,1)>1 && size(Y,2)<200)
-            obj_func = 'kalman';
-        end
+    if iscolumn(Y) && ~isscalar(Y)
+        error('osc_decomp:Orientation', ...
+            'Y must be channels by time. Pass a single channel as a row vector.');
     end
+    kalman_cutoff = 200;
     if size(Y,1) == 1
-        [osc_param,osc_AIC,osc_mean,osc_cov,osc_phase] = osc_decomp_uni(Y,fs,MAX_OSC,algorithm,obj_func,ss_interval);
-    else
-        [osc_param,osc_AIC,osc_mean,osc_cov,osc_phase] = osc_decomp_multi(Y,fs,MAX_OSC,algorithm,obj_func,ss_interval);    
+        kalman_cutoff = 500;
     end
-    warning('on','MATLAB:nearlySingularMatrix')
-    warning('on','MATLAB:illConditionedMatrix')
+    [objective,bins,ss_interval,orders,solver] = osc_parse_fit_options( ...
+        size(Y,2),fs,kalman_cutoff,varargin);
+    % An integer-typed rate would make the exported parameters integer-valued.
+    fs = double(fs);
+    [osc_param,osc_AIC,osc_mean,osc_cov,osc_phase] = osc_fit_model_orders( ...
+        Y,fs,orders,objective,ss_interval,bins,solver);
 end
-
-
-
