@@ -1,23 +1,24 @@
-function []=osc_plot(osc_mean,osc_cov,fs,K,conf)
+function osc_plot(state,fs,conf)
+% OSC_PLOT Plot waveforms and pointwise intervals for one fitted model.
+% Use osc_plot(state(K),fs) after selecting K, or osc_plot(state,fs)
+% for a fixed-order fit. The default coverage is approximately 68%.
     arguments
-        osc_mean
-        osc_cov
+        state (1,1) struct
         fs (1,1) double
-        K (1,1) {mustBeInteger(K),mustBePositive(K)}
         conf (1,1) = erf(1/sqrt(2)) % one sigma
     end
     z = sqrt(2)*erfcinv(1-conf);
     figure
-    T = size(osc_mean,2);
-    model = K;
-    if size(osc_mean,3)==1, model=1; end
+    [K,T] = size(state.phase);
     for k=1:K
         subplot(K,1,k),hold on
-        std_bar = reshape(sqrt(osc_cov(2*k-1,2*k-1,1:T,model)),1,T);
+        row = 2*k-1;
+        waveform = state.mean(row,:);
+        std_bar = reshape(sqrt(state.cov(row,row,:)),1,T);
         xx = [(1:T)/fs (T:-1:1)/fs]';
-        yy = [osc_mean(2*k-1,1:T,model)-z*std_bar osc_mean(2*k-1,T:-1:1,model)+z*std_bar(T:-1:1)]';
+        yy = [waveform-z*std_bar waveform(T:-1:1)+z*std_bar(T:-1:1)]';
         fill(xx,yy,[.8,.8,.8],'EdgeColor','none');
-        plot((1:T)/fs,osc_mean(2*k-1,1:T,model),'k-');
+        plot((1:T)/fs,waveform,'k-');
         xlim([1 T]/fs);
         set(gca,'FontSize',12);
     end

@@ -92,33 +92,33 @@ function [grad_F,grad_Qs,grad_B,grad_tau] = filter_gradient(Y,B,tau,mf,Lf,F,Qs)
     grad_mean = zeros(n,1);
     grad_factor = zeros(n);
     noise = tau*eye(J);
-    zeros_nJ = zeros(n,J);
+    zero_block = zeros(n,J);
     obs = 1:J;
     state = J+(1:n);
     for t=T:-1:1
         if t == 1
-            mu = zeros(n,1);
+            predicted_mean = zeros(n,1);
             L = eye(n);
         else
-            mu = F*mf(:,t-1);
-            [Qpred,R] = qr([F*Lf(:,:,t-1), Qs]',0);
+            predicted_mean = F*mf(:,t-1);
+            [Q_pred,R] = qr([F*Lf(:,:,t-1), Qs]',0);
             L = R';
         end
-        [Qobs,R] = qr([noise, B*L; zeros_nJ, L]',0);
+        [Q_obs,R] = qr([noise, B*L; zero_block, L]',0);
         joint = R';
         Ly = joint(obs,obs);
         Lxy = joint(state,obs);
-        z = Ly\(Y(:,t) - B*mu);
+        z = Ly\(Y(:,t) - B*predicted_mean);
         grad_error = Ly'\(z + Lxy'*grad_mean);
-        grad_joint = [diag(1./diag(Ly)) - grad_error*z', zeros_nJ'; grad_mean*z', grad_factor];
-        grad_array = qr_factor_gradient(joint,Qobs,grad_joint);
+        grad_joint = [diag(1./diag(Ly)) - grad_error*z', zero_block'; grad_mean*z', grad_factor];
+        grad_array = qr_factor_gradient(joint,Q_obs,grad_joint);
         grad_BL = grad_array(obs,state);
-        grad_B = grad_B + grad_BL*L' - grad_error*mu';
+        grad_B = grad_B + grad_BL*L' - grad_error*predicted_mean';
         grad_tau = grad_tau + trace(grad_array(obs,obs));
         if t > 1
             grad_prior_mean = grad_mean - B'*grad_error;
             grad_prior_factor = B'*grad_BL + grad_array(state,state);
-            grad_prediction = qr_factor_gradient(L,Qpred,grad_prior_factor);
+            grad_prediction = qr_factor_gradient(L,Q_pred,grad_prior_factor);
             grad_FL = grad_prediction(:,1:n);
             grad_F = grad_F + grad_prior_mean*mf(:,t-1)' + grad_FL*Lf(:,:,t-1)';
             grad_Qs = grad_Qs + grad_prediction(:,n+1:end);

@@ -4,8 +4,8 @@ function test_whittle_fast
     root = fileparts(folder);
     state = rng;
     previous = pwd;
-    oldpath = path;
-    cleanup = onCleanup(@() restore(previous,oldpath,state)); %#ok<NASGU>
+    old_path = path;
+    cleanup = onCleanup(@() restore(previous,old_path,state)); %#ok<NASGU>
     addpath(root,folder);
     if exist('OCTAVE_VERSION','builtin')
         addpath(fullfile(root,'private'));

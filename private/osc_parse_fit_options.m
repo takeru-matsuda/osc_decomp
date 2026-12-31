@@ -17,12 +17,12 @@ function [objective,bins,ss_interval,orders,solver,grow,score_whittle] = osc_par
     grow = false;
     option_names = {'FixedOrder','Solver','Grow'};
     is_named_option = @(v) (ischar(v) || isStringScalar(v)) && any(strcmpi(v,option_names));
-    MAX_OSC = 5;
+    K_max = 5;
     if ~isempty(args) && ~is_named_option(args{1})
-        MAX_OSC = args{1};
+        K_max = args{1};
         args = args(2:end);
     end
-    validateattributes(MAX_OSC,{'numeric'},{'real','scalar','finite','integer','positive'},'osc_decomp','MAX_OSC');
+    validateattributes(K_max,{'numeric'},{'real','scalar','finite','integer','positive'},'osc_decomp','K_max');
     fixed_order = false;
     solver = 'fmincon';
     first_option = find(cellfun(is_named_option,args),1);
@@ -64,13 +64,13 @@ function [objective,bins,ss_interval,orders,solver,grow,score_whittle] = osc_par
     [bins,restricted,ss_interval] = oscutil.osc_frequency_bins(T,fs,optional{1},optional{2},objective);
     % A restricted range can include every bin when the record length is odd.
     score_whittle = restricted || ss_interval>1;
-    if numel(bins) < MAX_OSC
+    if numel(bins) < K_max
         error('osc_decomp:TooManyOscillators', ...
-            'MAX_OSC=%d exceeds the %d Fourier bins in the frequency range.',MAX_OSC,numel(bins));
+            'K_max=%d exceeds the %d Fourier bins in the frequency range.',K_max,numel(bins));
     end
     if fixed_order
-        orders = MAX_OSC;
+        orders = K_max;
     else
-        orders = 1:MAX_OSC;
+        orders = 1:K_max;
     end
 end

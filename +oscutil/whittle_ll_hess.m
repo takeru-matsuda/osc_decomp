@@ -3,13 +3,12 @@ function [hessian,grad,nll] = whittle_ll_hess(Y,fs,param,frequency_range,ss_inte
 % Input:
 %    Y:               Data (J x T)
 %    fs:              Sampling frequency
-%    param:           One parameter row in the osc_decomp layout,
-%                     [a(1:K), f(1:K) in Hz, sigma2(1:K), loadings for channels 2..J, tau2]
+%    param:           One fitted model, e.g. param(K) from osc_decomp
 %    frequency_range: As passed to osc_decomp, default = []
 %    ss_interval:     As passed to osc_decomp, default = []
 % Output:
-%    hessian:         Observed Hessian with respect to param
-%    grad:            Gradient with respect to param
+%    hessian:         Observed Hessian in the order [a f sigma2 c(:).' tau2]
+%    grad:            Gradient in the same order
 %    nll:             Whittle negative log likelihood without the constant term.
 %                     osc_decomp uses this for AIC only with a restricted
 %                     range or a stride greater than one.
@@ -29,8 +28,13 @@ function [hessian,grad,nll] = whittle_ll_hess(Y,fs,param,frequency_range,ss_inte
     validateattributes(Y,{'numeric'},{'2d','real','finite','nonempty'});
     validateattributes(fs,{'numeric'},{'scalar','real','finite','positive'});
     fs = double(fs);
-    validateattributes(param,{'numeric'},{'vector','real','finite'});
     [J,T] = size(Y);
+    [a,f,sigma2,c,tau2] = oscutil.osc_unpack_param(param,J);
+    K = numel(a);
+    x = [a(:); f(:); sigma2(:); c(:); tau2];
+    if any(a <= 0 | a >= 1) || any(sigma2 < 0) || tau2 < 0
+        error('osc_decomp:ParameterDomain','Damping must be in (0,1) and variances must be nonnegative.');
+    end
     [bins,~,ss_interval] = oscutil.osc_frequency_bins(T,fs,frequency_range,ss_interval,'whittle');
     bins = bins(1:ss_interval:end) - 1;
     omega = 2*pi*bins(:)/T;
@@ -38,38 +42,28 @@ function [hessian,grad,nll] = whittle_ll_hess(Y,fs,param,frequency_range,ss_inte
     weights(bins==0 | 2*bins==T) = 0.5;
     Z = fft(double(Y),[],2)/sqrt(T);
     Z = Z(:,bins+1);
-    param = double(param(:));
-    K = (numel(param)-1)/(2*J+1);
-    if K < 1 || K ~= floor(K)
-        error('osc_decomp:ParameterSize','Expected one parameter row for a single fitted order.');
-    end
-    a = param(1:K);
-    b = param(2*K+(1:K));
-    if any(a <= 0 | a >= 1) || any(b < 0) || param(end) < 0
-        error('osc_decomp:ParameterDomain','Damping must be in (0,1) and variances must be nonnegative.');
-    end
-    [nll,grad] = score(param);
+    [nll,grad] = score(x);
 
     % Central differences of the analytic score. Scale frequency steps to each
     % peak width, including sub-bin peaks.
-    width = 1 - a;
-    variance_scale = max([b; param(end); realmin]);
-    step = eps^(1/3)*[width; width*fs/(2*pi); max(b,sqrt(eps)*variance_scale); ...
-        max(1,abs(param(3*K+1:end-1))); variance_scale];
-    step = max(step,8*eps(abs(param)));
-    hessian = zeros(numel(param));
-    for j=1:numel(param)
-        param_plus = param;
-        param_plus(j) = param(j) + step(j);
+    width = 1 - a(:);
+    variance_scale = max([sigma2(:); tau2; realmin]);
+    step = eps^(1/3)*[width; width*fs/(2*pi); max(sigma2(:),sqrt(eps)*variance_scale); ...
+        max(1,abs(c(:))); variance_scale];
+    step = max(step,8*eps(abs(x)));
+    hessian = zeros(numel(x));
+    for j=1:numel(x)
+        param_plus = x;
+        param_plus(j) = x(j) + step(j);
         [~,grad_plus] = score(param_plus);
-        if (j == numel(param) || (j > 2*K && j <= 3*K)) && param(j) < step(j)
+        if (j == numel(x) || (j > 2*K && j <= 3*K)) && x(j) < step(j)
             % At a variance boundary, use a second-order right derivative.
-            param_plus(j) = param(j) + 2*step(j);
+            param_plus(j) = x(j) + 2*step(j);
             [~,grad_plus2] = score(param_plus);
             hessian(:,j) = (-3*grad + 4*grad_plus - grad_plus2)/(2*step(j));
         else
-            param_minus = param;
-            param_minus(j) = param(j) - step(j);
+            param_minus = x;
+            param_minus(j) = x(j) - step(j);
             [~,grad_minus] = score(param_minus);
             hessian(:,j) = (grad_plus - grad_minus)/(param_plus(j) - param_minus(j));
         end
@@ -106,7 +100,8 @@ function [hessian,grad,nll] = whittle_ll_hess(Y,fs,param,frequency_range,ss_inte
             grad_noise = sum(sm);
         else
             % S = sum of the forward and reflected peaks and white noise.
-            H = oscutil.osc_observation_matrix(v(3*K+1:end-1),J,K);
+            loadings = reshape(v(3*K+1:end-1),2*(J-1),K);
+            H = oscutil.osc_observation_matrix(loadings,J,K);
             h = H(:,1:2:end) - 1i*H(:,2:2:end);
             basis = reshape(h,J,1,K).*reshape(conj(h),1,J,K);
             basis = reshape(basis,J*J,K);

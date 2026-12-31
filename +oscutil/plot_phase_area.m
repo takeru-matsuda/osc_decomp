@@ -1,4 +1,4 @@
-function plot_phase_area(t,lphase,uphase,color)
+function plot_phase_area(t,phase_lower,phase_upper,color)
 
     N = length(t);
     hold on;
@@ -10,8 +10,8 @@ function plot_phase_area(t,lphase,uphase,color)
         ti  = t(i);
         ti1 = t(i+1);
 
-        lp0 = lphase(i);  lp1 = lphase(i+1);
-        up0 = uphase(i);  up1 = uphase(i+1);
+        lp0 = phase_lower(i);  lp1 = phase_lower(i+1);
+        up0 = phase_upper(i);  up1 = phase_upper(i+1);
 
         while up0 < lp0, up0 = up0 + 2*pi; end
         while up0 - lp0 > 2*pi, up0 = up0 - 2*pi; end

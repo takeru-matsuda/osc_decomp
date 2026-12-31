@@ -8,22 +8,24 @@ function test_fast_outputs(solver)
     Y = [sin(2*pi*6*t);cos(2*pi*6*t)] + 0.5*randn(2,80);
     for j=1:2
         args = {Y(1:j,:),40,2,'whittle',[2 18],2,'Solver',solver};
-        [p,a,m,v,h] = osc_decomp(args{:});
-        [p2,a2] = osc_decomp(args{:});
-        assert(isequal(p,p2) && isequal(a,a2));
-        [p3,a3,m3] = osc_decomp(args{:});
-        assert(isequal(p,p3) && isequal(a,a3) && isequal(m,m3));
-        [p4,a4,m4,v4] = osc_decomp(args{:});
-        assert(isequal(p,p4) && isequal(a,a4) && isequal(m,m4) && isequal(v,v4));
-        assert(all(isfinite(h(:))));
-        [fixed,one] = osc_decomp(args{:},'FixedOrder',true,'Grow',true);
-        assert(isequal(fixed,p(2,:)) && isequal(one,a(2)));
-        [~,extra] = osc_decomp(args{:},'Grow',true);
-        assert(all(extra<=a+1e-8));
+        [param,AIC,state] = osc_decomp(args{:});
+        check_param(param,j,1:2);
+        [param_2,AIC_2] = osc_decomp(args{:});
+        assert(isequal(param,param_2) && isequal(AIC,AIC_2));
+        assert(isequal(param,osc_decomp(args{:})));
+        check_state(state,size(Y,2),1:2);
+        [fixed_param,fixed_AIC,fixed_state] = osc_decomp(args{:},'FixedOrder',true,'Grow',true);
+        check_state(fixed_state,size(Y,2),2);
+        assert(isequal(fixed_state,state(2)));
+        check_param(fixed_param,j,2);
+        assert(isequal(fixed_param,param(2)) && isequal(fixed_AIC,AIC(2)));
+        [~,grow_AIC] = osc_decomp(args{:},'Grow',true);
+        assert(all(grow_AIC<=AIC+1e-8));
     end
     args = {Y(1,1:48),40,1,'kalman','Solver',solver};
-    [p,a,mu] = osc_decomp(args{:});
-    [p2,a2] = osc_decomp(args{:},'Grow',true);
-    assert(isequal(p,p2) && isequal(a,a2) && all(isfinite(mu(:))));
+    [param,AIC,state] = osc_decomp(args{:});
+    [param_2,AIC_2] = osc_decomp(args{:},'Grow',true);
+    assert(isequal(param,param_2) && isequal(AIC,AIC_2));
+    check_state(state,48,1);
     disp('PASS output prefixes, fixed orders, screened Whittle and Kalman fits.');
 end

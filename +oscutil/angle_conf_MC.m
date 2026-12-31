@@ -1,14 +1,14 @@
-function conf = angle_conf_MC(mu,Sigma,prob,seeds)
-    nmc = size(seeds,2);
-    phi = atan2(mu(2),mu(1));
+function conf = angle_conf_MC(state_mean,state_cov,prob,seeds)
+    n_mc = size(seeds,2);
+    phi = atan2(state_mean(2),state_mean(1));
     P = [cos(phi) sin(phi); -sin(phi) cos(phi)];
-    Sigmasqrt = sqrtm(Sigma);
-    seeds = norm(mu)*[ones(1,nmc); zeros(1,nmc)] + P*Sigmasqrt*seeds;
+    cov_sqrt = sqrtm(state_cov);
+    seeds = norm(state_mean)*[ones(1,n_mc); zeros(1,n_mc)] + P*cov_sqrt*seeds;
 
     phases = atan2(seeds(2,:), seeds(1,:));
 
     [~, I] = sort(abs(phases));
-    selected_phases = phases(I(1:ceil(prob*nmc)));
+    selected_phases = phases(I(1:ceil(prob*n_mc)));
 
     conf = [phi + min(selected_phases), phi + max(selected_phases)];
 

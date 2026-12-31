@@ -1,6 +1,6 @@
-function print_aic_table(aic)
-% Display the scores for K = 1,...,numel(aic) relative to the minimum.
-    aic = aic(:);
-    disp(table((1:numel(aic))',aic,aic-min(aic), ...
+function print_aic_table(AIC)
+% Display the scores for K = 1,...,numel(AIC) relative to the minimum.
+    AIC = AIC(:);
+    disp(table((1:numel(AIC))',AIC,AIC-min(AIC), ...
         'VariableNames',{'K','AIC','Delta_AIC'}));
 end

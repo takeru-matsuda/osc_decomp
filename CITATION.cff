@@ -2,8 +2,8 @@ cff-version: 1.2.0
 type: software
 title: "Oscillator Decomposition (OSC-DECOMP)"
 message: >-
-  Please cite the software if you use OSC-DECOMP. For the method, cite the
-  univariate or multivariate paper below, as appropriate for your analysis.
+  Please cite the original paper by Matsuda and Komaki (2017) on univariate
+  or multivariate oscillator decomposition, as appropriate for your analysis.
 authors:
   - family-names: Matsuda
     given-names: Takeru

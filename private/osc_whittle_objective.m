@@ -13,7 +13,7 @@ function [value,grad] = osc_whittle_objective(x,ctx)
     want = nargout>1;
     if want
         grad = zeros(numel(x),1);
-        dH = complex(zeros(size(H)));
+        grad_H = complex(zeros(size(H)));
     end
     value = 0;
     M = numel(ctx.omega);
@@ -38,7 +38,7 @@ function [value,grad] = osc_whittle_objective(x,ctx)
             if want
                 W = wt.*(1-q)./S;
                 eta = power.'.*v.*W;
-                dH = dH + 2*H.*(W*v.');
+                grad_H = grad_H + 2*H.*(W*v.');
                 noise = 2*variance*sum(W);
             end
             slow(:) = false;
@@ -72,7 +72,7 @@ function [value,grad] = osc_whittle_objective(x,ctx)
                     P = (h1.*A+h2.*conj(C)).*v(:,ok);
                     Q = (h1.*C+h2.*D).*v(:,ok);
                     eta(:,ok) = real(conj(h1).*P+conj(h2).*Q);
-                    dH = dH + 2*[sum(P,2).';sum(Q,2).'];
+                    grad_H = grad_H + 2*[sum(P,2).';sum(Q,2).'];
                     noise = 2*variance*sum(A+D);
                 end
             end
@@ -83,12 +83,12 @@ function [value,grad] = osc_whittle_objective(x,ctx)
                 amp = sqrt(v(:,m)).';
                 G = H.*amp;
                 % The trace of the signal part bounds its largest eigenvalue.
-                useQR = true;
+                use_qr = true;
                 if J>2 && sum(abs(G(:)).^2) <= (2e4-1)*variance
                     [R,flag] = chol(G*G'+variance*I);
-                    useQR = flag~=0;
+                    use_qr = flag~=0;
                 end
-                if useQR
+                if use_qr
                     [~,R] = qr([G';tau*I],0);
                 end
                 white = R'\Z(:,m);
@@ -97,7 +97,7 @@ function [value,grad] = osc_whittle_objective(x,ctx)
                     u = R\white;
                     F = wt(m)*((R\(R'\G))-u*(u'*G));
                     eta(:,m) = real(sum(conj(G).*F,1)).';
-                    dH = dH + 2*F.*amp;
+                    grad_H = grad_H + 2*F.*amp;
                     Ri = R\I;
                     noise = noise + 2*variance*wt(m)*(sum(abs(Ri(:)).^2)-real(u'*u));
                 end
@@ -112,11 +112,11 @@ function [value,grad] = osc_whittle_objective(x,ctx)
         end
     end
     if want
-        dB = zeros(size(B));
-        dB(:,left) = real(dH(:,left)+dH(:,left+1));
-        dB(:,left+1) = imag(dH(:,left+1)-dH(:,left));
-        dC = ctx.map'*dB;
-        grad(2*K+2:end) = dC(ctx.free);
+        grad_B = zeros(size(B));
+        grad_B(:,left) = real(grad_H(:,left)+grad_H(:,left+1));
+        grad_B(:,left+1) = imag(grad_H(:,left+1)-grad_H(:,left));
+        grad_C = ctx.map'*grad_B;
+        grad(2*K+2:end) = grad_C(ctx.free);
         grad = reshape(grad,size(x));
     end
     if ~isfinite(value) || (want && any(~isfinite(grad(:))))

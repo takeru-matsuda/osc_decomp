@@ -25,12 +25,12 @@ function [nll,out] = osc_sqrt_kalman_filter_smoother(Y,a,theta,B,tau)
         L = Lf(:,:,t);
         [~,R] = qr([F*L, Qs; L, zeros(n)]',0);
         joint = R';
-        Lnext = joint(1:n,1:n);
-        Lcross = joint(n+1:end,1:n);
-        Lcond = joint(n+1:end,n+1:end);
-        gain = Lcross/Lnext;
+        L_next = joint(1:n,1:n);
+        L_cross = joint(n+1:end,1:n);
+        L_cond = joint(n+1:end,n+1:end);
+        gain = L_cross/L_next;
         ms(:,t) = mf(:,t) + gain*(ms(:,t+1) - F*mf(:,t));
-        [~,R] = qr([Lcond, gain*Ls(:,:,t+1)]',0);
+        [~,R] = qr([L_cond, gain*Ls(:,:,t+1)]',0);
         Ls(:,:,t) = R';
     end
     out.mean = ms;

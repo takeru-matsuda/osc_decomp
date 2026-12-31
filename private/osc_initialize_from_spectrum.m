@@ -40,15 +40,15 @@ function [x,ctx,lb,ub,info] = osc_initialize_from_spectrum(Y,K,opts,bins_fit)
     ctx.map = U*diag(sd);
 
     % (3) Multitaper cross-spectral matrices with sine tapers.
-    ntaper = min(5,max(1,floor(T/20)));
+    n_tapers = min(5,max(1,floor(T/20)));
     spec = complex(zeros(J,J,M));
     t = 1:T;
-    for j=1:ntaper
+    for j=1:n_tapers
         taper = sqrt(2/(T+1))*sin(pi*j*t/(T+1));
         z = fft(Y.*taper,[],2);
         z = z(:,bins_fit);
         for m=1:M
-            spec(:,:,m) = spec(:,:,m) + z(:,m)*z(:,m)'/ntaper;
+            spec(:,:,m) = spec(:,:,m) + z(:,m)*z(:,m)'/n_tapers;
         end
     end
     band_power = zeros(1,M);

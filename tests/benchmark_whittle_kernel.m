@@ -4,8 +4,8 @@ function rows = benchmark_whittle_kernel
     folder = fileparts(mfilename('fullpath'));
     root = fileparts(folder);
     previous = pwd;
-    oldpath = path;
-    cleanup = onCleanup(@() restore(previous,oldpath)); %#ok<NASGU>
+    old_path = path;
+    cleanup = onCleanup(@() restore(previous,old_path)); %#ok<NASGU>
     addpath(root,folder);
     if exist('OCTAVE_VERSION','builtin')
         addpath(fullfile(root,'private'));

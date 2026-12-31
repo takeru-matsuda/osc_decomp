@@ -13,7 +13,7 @@ function test_spectrum_plot
     f = [4 12];
     sigma2 = [1 0.2];
     tau2 = 0.3;
-    channel_axes = osc_spectrum_plot([y;2*y],fs,a,f,sigma2,tau2,[0 0 5 0],'ShowComponents',true);
+    channel_axes = osc_spectrum_plot([y;2*y],fs,a,f,sigma2,tau2,[0 5;0 0],'ShowComponents',true);
     figures = setdiff(findall(groot,'Type','figure'),figures_before);
     assert(numel(figures)==2);
     for fig=figures(:)'

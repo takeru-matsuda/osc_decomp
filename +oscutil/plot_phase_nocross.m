@@ -1,4 +1,4 @@
-function plot_phase_nocross(t,phase,lineoption,linewidth)
+function plot_phase_nocross(t,phase,line_option,line_width)
     N = length(t);
 
     t_extended = zeros(1, 5*N);
@@ -29,5 +29,5 @@ function plot_phase_nocross(t,phase,lineoption,linewidth)
     t_plot = t_extended(1:idx);
     phase_plot = phase_extended(1:idx);
 
-    plot(t_plot, phase_plot, lineoption, 'LineWidth', linewidth);
+    plot(t_plot, phase_plot, line_option, 'LineWidth', line_width);
 end

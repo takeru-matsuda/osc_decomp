@@ -31,7 +31,7 @@ function [nll,mf,Lf,F,Qs] = osc_sqrt_kalman_filter(Y,a,theta,B,tau)
         F(j,j) = a(k)*[c,-s; s,c];
         Qs(j,j) = sqrt(-expm1(2*log(a(k))))*eye(2);
     end
-    mu = zeros(n,1);
+    state_mean = zeros(n,1);
     L = eye(n);
     nll = 0;
     if nargout > 1
@@ -46,17 +46,17 @@ function [nll,mf,Lf,F,Qs] = osc_sqrt_kalman_filter(Y,a,theta,B,tau)
         joint = R';
         Ly = joint(1:J,1:J);
         Lxy = joint(J+1:end,1:J);
-        Lpost = joint(J+1:end,J+1:end);
-        z = Ly\(Y(:,t) - B*mu);
+        L_post = joint(J+1:end,J+1:end);
+        z = Ly\(Y(:,t) - B*state_mean);
         nll = nll + sum(log(abs(diag(Ly)))) + 0.5*(z'*z + J*log(2*pi));
-        mu = mu + Lxy*z;
+        state_mean = state_mean + Lxy*z;
         if nargout > 1
-            mf(:,t) = mu;
-            Lf(:,:,t) = Lpost;
+            mf(:,t) = state_mean;
+            Lf(:,:,t) = L_post;
         end
         if t < T
-            mu = F*mu;
-            [~,R] = qr([F*Lpost, Qs]',0);
+            state_mean = F*state_mean;
+            [~,R] = qr([F*L_post, Qs]',0);
             L = R';
         end
     end
