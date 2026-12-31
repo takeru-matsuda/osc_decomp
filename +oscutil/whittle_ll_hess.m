@@ -10,8 +10,9 @@ function [hessian,grad,nll] = whittle_ll_hess(Y,fs,param,frequency_range,ss_inte
 % Output:
 %    hessian:         Observed Hessian with respect to param
 %    grad:            Gradient with respect to param
-%    nll:             Whittle negative log likelihood without the constant term;
-%                     matches the score osc_decomp uses for the AIC
+%    nll:             Whittle negative log likelihood without the constant term.
+%                     osc_decomp uses this for AIC only with a restricted
+%                     range or a stride greater than one.
 %
 % Uses the osc_decomp band, stride and endpoint weights, and differentiates
 % the analytic score in the original parameter units by finite differences.

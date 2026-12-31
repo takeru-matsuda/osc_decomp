@@ -1,5 +1,5 @@
-function best_x = osc_optimize_parameters(target,x0,lb,ub,K,T,solver,is_whittle)
-% Fit from three spectral starts and refine the best finite solution if needed.
+function best_x = osc_optimize_parameters(target,x0,lb,ub,K,T,solver,is_whittle,num_starts)
+% Refine the best of the three ordinary starts, or one screened start.
 % Input:
 %    target:        Objective handle returning [value,gradient] in optimizer coordinates
 %    x0:            Initial optimizer vector (see osc_decode_fit_parameters)
@@ -8,11 +8,13 @@ function best_x = osc_optimize_parameters(target,x0,lb,ub,K,T,solver,is_whittle)
 %    T:             Number of samples; sets the frequency offsets of the extra starts
 %    solver:        'fmincon' or 'fminunc'
 %    is_whittle:    true when target is the Whittle objective
+%    num_starts:    Three ordinary starts by default, one for a screened proposal
 % Output:
 %    best_x:        Best optimizer vector found
 %
 % Warns with osc_decomp:Optimality when the best fit still misses the solver's
 % optimality criterion.
+    if nargin<9, num_starts = 3; end
     use_fminunc = strcmp(solver,'fminunc');
     common = {'Display','off','SpecifyObjectiveGradient',true,'MaxIterations',250, ...
         'MaxFunctionEvaluations',50000,'OptimalityTolerance',1e-6,'StepTolerance',1e-11};
@@ -28,7 +30,7 @@ function best_x = osc_optimize_parameters(target,x0,lb,ub,K,T,solver,is_whittle)
     end
 
     best = Inf;
-    for start=1:3
+    for start=1:num_starts
         x = x0;
         if start>1
             x(1:K) = x(1:K)+(-1)^start*0.6;

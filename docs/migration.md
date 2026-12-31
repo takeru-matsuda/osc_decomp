@@ -1,4 +1,10 @@
-# Moving from OSC-DECOMP v1.0.0 to v2.0.0
+# Upgrading OSC-DECOMP
+
+## Changes since v2.0.0
+
+For a full-band Whittle fit with stride 1, the current code evaluates the stationary Gaussian log likelihood at each Whittle estimate using a Kalman filter. This changes the AIC scale and can change the selected order. There is no second optimization. The Whittle Hessian still describes the fit. Restricted frequency ranges and strides greater than one retain the fitted-bin Whittle score. To reproduce a published v2.0.0 analysis, use the [v2.0.0 archive](https://github.com/takeru-matsuda/osc_decomp/tree/v2.0.0).
+
+## Moving from v1.0.0 to v2.0.0
 
 The [v1.0.0 archive](https://github.com/takeru-matsuda/osc_decomp/tree/7e8e0665eacae9f3db37637e606a07657b3f5d08) preserves the May 27, 2022 snapshot (`7e8e066`), including `detail.pdf`, the original demos and their data. To reproduce an analysis, use the code and data from the revision used for that analysis.
 

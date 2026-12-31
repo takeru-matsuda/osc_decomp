@@ -58,6 +58,11 @@ function check_demo(name)
         assert(all(period_ci(:,1)<1./osc_f(:) & 1./osc_f(:)<period_ci(:,2)));
     end
     if strcmp(name,'sunspot')
+        % Check the selected order against independently computed Gaussian
+        % scores. Different Whittle optima can change the winning order.
+        check_gaussian_aic(Y,fs,osc_param,osc_AIC);
+        [~,best] = min(osc_AIC);
+        assert(K==best && isequal(osc_f,osc_param(K,K+(1:K))));
         for panels=[component_axes(:),phase_axes(:)]
             assert(strcmp(panels(end).XLabel.String,'Time (years)'));
             for k=1:K
@@ -70,12 +75,14 @@ function check_demo(name)
             peak = findobj(ax,'Type','line','Marker','o');
             assert(~isempty(findobj(ax,'Type','text','String',sprintf('%.2f years',1/peak.XData))));
         end
-        assert(K==5 && all(isfinite(phase_diff)) && all(isfinite(time_lag)));
+        assert(all(isfinite(phase_diff)) && all(isfinite(time_lag)));
         assert(all(phase_ci(:,1)<phase_diff & phase_diff<phase_ci(:,2)));
         assert(max(abs(time_lag-phase_diff./(2*pi*osc_f(:))))<1e-12);
-        assert(all(isnan(lag_ci(2,:))) && freq_ci(2,1)==0 && isinf(period_ci(2,2)));
+        unresolved = freq_ci(:,1)==0 | (phase_ci(:,1)==0 & phase_ci(:,2)==2*pi);
+        assert(isequal(isinf(period_ci(:,2)),freq_ci(:,1)==0));
+        assert(isequal(all(isnan(lag_ci),2),unresolved));
         finite_rows = all(isfinite(lag_ci),2);
-        assert(nnz(finite_rows)==4);
+        assert(isequal(finite_rows,~unresolved));
         assert(all(lag_ci(finite_rows,1)<time_lag(finite_rows) & time_lag(finite_rows)<lag_ci(finite_rows,2)));
         assert(phase_ci(1,1)>0 && lag_ci(1,1)>0);
         fprintf('PASS: sunspot phase and time-lag confidence intervals.\n');

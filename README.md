@@ -2,11 +2,11 @@
 
 OSC-DECOMP extracts oscillators from a univariate or multivariate time series in a data-driven manner. It estimates their frequencies, amplitudes and phases and compares models with different numbers of oscillators using AIC.
 
-**Upgrading to v2.0.0?** The [v1.0.0 archive](https://github.com/takeru-matsuda/osc_decomp/tree/7e8e0665eacae9f3db37637e606a07657b3f5d08) preserves the MATLAB code, example data and documentation from May 27, 2022. See the [migration guide](docs/migration.md) for changes to fitting calls, likelihood selection and AIC, including notes on the 2026 revisions.
+**Upgrading from v1.0.0?** The [v1.0.0 archive](https://github.com/takeru-matsuda/osc_decomp/tree/7e8e0665eacae9f3db37637e606a07657b3f5d08) preserves the MATLAB code, example data and documentation from May 27, 2022. See the [migration guide](docs/migration.md) for changes to fitting calls, likelihood selection and AIC, including notes on the 2026 revisions.
 
 ## Quick start
 
-Requires MATLAB R2020b or later and Optimization Toolbox (tested on R2024b and R2025b). Open the folder containing `osc_decomp.m` as the MATLAB Current Folder. Add only this folder to the path and run the Canadian lynx demo.
+Requires MATLAB R2020b or later and Optimization Toolbox. All calculations use MATLAB code. No compiler or build step is needed. Open the folder containing `osc_decomp.m` as the MATLAB Current Folder. Add only this folder to the path and run the Canadian lynx demo.
 
 ```matlab
 addpath(pwd)
@@ -41,6 +41,15 @@ noiseVariance = param(K,(2*size(Y,1)+1)*K+1);
 For oscillator `k`, `waveform(k,:)` is its smoothed contribution to channel 1, `amplitude(k,:)` is the magnitude of its two smoothed coordinates, and `phaseRad(k,:)` is its phase in radians. Its center frequency is `frequenciesHz(k)`. For multichannel waveforms, spatial loadings and state uncertainty, see [Extracting fitted components](docs/reference.md#extracting-fitted-components).
 
 The 1–40 Hz range selects Fourier bins for the Whittle likelihood. Fitted center frequencies can fall outside that band. Smoothing uses the full time series.
+
+For the full frequency range with no skipped bins (the default), AIC uses the Gaussian log likelihood from the Kalman filter. After a Whittle fit, the filter evaluates the fitted parameters once, giving an approximate AIC without reoptimizing. With a narrower range such as 1–40 Hz or a stride greater than one, AIC uses the Whittle likelihood on the fitted bins. This change from v2.0.0 can affect the selected order for full-band Whittle fits.
+
+For model selection alone, request only the first two outputs. This skips state smoothing without changing the fitted parameters or AIC. With three or more outputs, states are smoothed for every fitted order. For multichannel Whittle fits over several orders, an optional extra starting point can be screened using the preceding fit. It costs additional time when the screen passes. See the [solver and initialization options](docs/reference.md#choosing-the-fitting-solver).
+
+```matlab
+[param,aic] = osc_decomp(Y,fs,5,'whittle',[1 40]);
+[paramExtra,aicExtra] = osc_decomp(Y,fs,5,'whittle',[1 40],'Grow',true);
+```
 
 ## Examples
 

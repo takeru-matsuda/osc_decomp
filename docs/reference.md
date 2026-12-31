@@ -8,13 +8,29 @@
 
 ### Choosing the fitting solver
 
-`'Solver','fmincon'` is the default for Whittle and Kalman fits. For exploratory fits, append `'Solver','fminunc'` to use the quasi-Newton solver. Both solvers use the same spectral initialization, three starting points and analytic likelihood gradients. The `fminunc` path enforces the finite parameter bounds through a logistic transformation. It can run faster and can reach a different local optimum. One solver choice applies to every K in the call.
+`'Solver','fmincon'` is the default for Whittle and Kalman fits. For exploratory fits, append `'Solver','fminunc'` to use the quasi-Newton solver. Both solvers use the same spectral initialization, three ordinary starting points and analytic likelihood gradients. The `fminunc` path enforces the finite parameter bounds through a logistic transformation. It can run faster and can reach a different local optimum. One solver choice applies to every K in the call.
 
 ```matlab
 [param,aic] = osc_decomp(Y,fs,5,'whittle',[1 40],'Solver','fminunc');
 ```
 
-Place named options after the positional arguments. For example, `osc_decomp(Y,fs,'Solver','fminunc')` uses the default maximum K of 5 and automatic likelihood selection. `'Solver'` and `'FixedOrder'` can appear in either order.
+Place named options after the positional arguments. For example, `osc_decomp(Y,fs,'Solver','fminunc')` uses the default maximum K of 5 and automatic likelihood selection. The named options `'Solver'`, `'FixedOrder'` and `'Grow'` can appear in any order.
+
+With `'Grow',true`, multichannel Whittle fits over consecutive orders also check the preceding model for excess power over three consecutive fitted interior bins. One extra oscillator is proposed near the largest excess within the strongest such window. The screen uses the Whittle log likelihood. If its initial gain exceeds `2*J+1`, one extra start is optimized jointly over all parameters. It replaces the ordinary fit at the same order only if the Whittle likelihood improves. Scoring for order selection follows this comparison. This option defaults to false. It has no effect on single-channel, fixed-order or Kalman fits. Local optima remain possible and numerical differences between computers can affect order selection.
+
+### Selecting the number of oscillators
+
+For each order `K`, the second output returns `-2*logL + 2*p`, where `p = (2*J+1)*K + 1` for `J` channels. Compare orders on the same data using the same fitting and scoring settings.
+
+| Fit | Log likelihood used for order selection |
+| --- | --- |
+| Kalman | Stationary Gaussian likelihood at the Kalman fit |
+| Whittle, full band and stride 1 | Stationary Gaussian likelihood at the Whittle fit, evaluated once by the Kalman filter |
+| Whittle, restricted band or stride greater than 1 | Whittle likelihood on the fitted Fourier bins |
+
+For full-band Whittle fits, the Gaussian likelihood evaluation is exact at the supplied estimates. The resulting AIC is approximate because the parameters maximize a different objective. The filter computes no gradients and does not refit the parameters. A restricted band or stride greater than 1 retains the original Whittle score to avoid introducing frequencies outside the fit. This score gives half weight to DC and the even-length Nyquist bin when present and omits model-independent constants. Its absolute values are on a different scale from the Gaussian scores.
+
+Requesting only the parameters skips order scoring. Requesting `[param,aic]` skips state smoothing. With three or more outputs, the smoother runs for every fitted order and its forward pass supplies the Gaussian likelihood where needed. The parameter estimates and AIC are independent of the number of outputs requested.
 
 ### Choosing a frequency range (Hz)
 
@@ -31,9 +47,9 @@ frequenciesHz = param(selectedK,selectedK+(1:selectedK));
 
 - By default the third argument is the maximum oscillator count and all models from 1 to that count are fitted. Append `'FixedOrder',true` to fit only the specified K, as in `osc_decomp(Y,fs,10,'whittle',[1 40],'FixedOrder',true)`. The outputs for a fixed K are a single parameter row, scalar AIC, state means (2K × T), state covariances (2K × 2K × T) and phases (K × T). The plotting functions accept either output format.
 - An omitted frequency range, `[]`, or `[0 fs/2]` selects the full spectrum. A narrower range requires Whittle. Its limits must satisfy `0 <= low < high <= fs/2` and contain a Fourier bin.
-- A restricted interval selects the observed Fourier coefficients entering the likelihood. Oscillator centers may move outside that interval. The stride defaults to 1, which uses every in-band bin for optimization. A stride greater than 1 requires Whittle. For example, `[1 40],2` uses every second bin starting at the first one in the band. For a full-band fit with a stride of 2, pass `[],2`. AIC is computed as `-2*logL + 2*numberOfParameters` at the fitted parameters. Kalman fits use the exact time-domain Gaussian log likelihood. Whittle fits use the sum over the Fourier bins used in optimization, including the same band and stride. DC and the even-length Nyquist bin have half weight when present. Whittle scores omit additive constants independent of the model. Compare orders using the same likelihood and observations.
+- A restricted interval selects the observed Fourier coefficients entering the likelihood. Oscillator centers may move outside that interval. The stride defaults to 1, which uses every in-band bin for optimization. A stride greater than 1 requires Whittle. For example, `[1 40],2` uses every second bin starting at the first one in the band. For a full-band fit with a stride of 2, pass `[],2`.
 - The smoothed means, covariances and phases condition on the full input time series at the fitted parameters. No resampling or band-pass filtering is applied. The observation model assumes zero-mean data. Demean each channel when this is appropriate for the recording.
-- The estimator uses reversible spatial scaling, explicit positive noise and damping bounds, and QR-based Whittle and Kalman calculations. It supports both full-range objectives and restricted Whittle fits with white observation noise. Both likelihoods supply analytic gradients to the optimizer. Kalman fits evaluate the exact likelihood with a square-root filter. Short single-channel fits use the equivalent stationary covariance for the gradient when it is well conditioned. All other Kalman gradients differentiate the filter recursions. With `fmincon`, frequency-scaled SQP refines the best start if a Whittle fit stops short of the optimality criterion or a Kalman fit reaches its iteration or evaluation limit. When SQP makes little progress on a Whittle fit with a peak narrower than the Fourier-bin spacing, the code tries a coordinate refinement using analytic derivatives. It also tries this refinement after an iteration-limit or step-size stop. It accepts the refined point only if the likelihood is at least as good to numerical precision and the box-projected gradient meets the optimality tolerance. With `fminunc`, the best start is retried using the same solver if it stops short of its optimality criterion in transformed coordinates. MATLAB reports the solver and exit flag when the best fit still falls short of that criterion. In-band initial frequencies require at least one Fourier bin per requested oscillator. A fit requires at least `max(32,size(Y,1))` observations.
+- The estimator uses reversible spatial scaling, explicit positive noise and damping bounds, and a square-root Kalman filter. Whittle calculations use blocks of frequencies, scalar expressions for one channel, a Hermitian two-by-two elimination for two channels, and Cholesky factors for larger systems. The multichannel calculation uses stacked QR when conditioning is suspect or Cholesky fails. It supports both full-range objectives and restricted Whittle fits with white observation noise. Both likelihoods supply analytic gradients to the optimizer. Kalman fits evaluate the exact likelihood with a square-root filter. For single-channel Kalman fits with up to 250 samples, the gradient uses the equivalent stationary covariance matrix when it is well conditioned. All other Kalman gradients differentiate the filter recursions. With `fmincon`, frequency-scaled SQP refines the best start if a Whittle fit stops short of the optimality criterion or a Kalman fit reaches its iteration or evaluation limit. When SQP makes little progress on a Whittle fit with a peak narrower than the Fourier-bin spacing, the code tries a coordinate refinement using analytic derivatives. It also tries this refinement after an iteration-limit or step-size stop. It accepts the refined point only if the likelihood is at least as good to numerical precision and the box-projected gradient meets the optimality tolerance. With `fminunc`, the best start is retried using the same solver if it stops short of its optimality criterion in transformed coordinates. MATLAB reports the solver and exit flag when the best fit still falls short of that criterion. In-band initial frequencies require at least one Fourier bin per requested oscillator. A fit requires at least `max(32,size(Y,1))` observations.
 - The public channel-1 normalization cannot represent an oscillator with exactly zero loading on channel 1 and nonzero loading elsewhere. The estimator reports this case when exporting the result. A different first channel can supply the phase reference.
 
 ## Extracting fitted components
@@ -84,7 +100,7 @@ For a multivariate fit, pass the fitted loadings as the seventh argument. To lab
 
 ## Confidence intervals
 
-Oz, lynx and sunspot report approximate 95% Wald confidence intervals at the AIC-selected fit. The estimates, AIC and observed Hessian all use the same likelihood. Oz uses the 1–40 Hz Whittle likelihood, sunspot uses full-band Whittle, and lynx uses the exact Kalman likelihood. Whittle curvature is computed by differentiating the analytic score on the fitted Fourier bins with the same weights and stride. The Kalman Hessian uses analytic second derivatives. Both use the summed negative log likelihood.
+Oz, lynx and sunspot report approximate 95% Wald confidence intervals at the AIC-selected fit. The observed Hessian follows the likelihood used for estimation. Oz uses the 1–40 Hz Whittle likelihood and lynx uses the exact Gaussian likelihood. The sunspot demo fits by full-band Whittle, selects the order with the Gaussian likelihood and computes intervals from the Whittle Hessian. Whittle curvature is computed by differentiating the analytic score on the fitted Fourier bins with the same weights and stride. The Kalman Hessian uses analytic second derivatives. Both use the summed negative log likelihood.
 
 The parameter covariance comes from inverting the observed Hessian after diagonal scaling for numerical conditioning. When the fitted observation noise variance is effectively zero and the likelihood improves toward zero, the demo reports intervals conditional on holding this nuisance variance at its fitted value. The boundary check requires a positive noise score and a distance to zero of at most `eps^(1/3)` in local curvature units. A singular or indefinite information matrix for the free parameters gives an explicit unavailable result. The intervals are local approximations conditional on the selected order. Weak components and fits near a parameter boundary can give inaccurate coverage.
 
@@ -137,6 +153,10 @@ oscRoot = fileparts(which('osc_decomp'));
 addpath(fullfile(oscRoot,'tests'));
 test_kalman_gradient
 test_whittle_hessian
+test_whittle_fast
+test_grow_sun
+test_fast_outputs
+test_aic_rescore
 test_frequency_range
 test_spectrum_plot
 test_twin_stalled_fit

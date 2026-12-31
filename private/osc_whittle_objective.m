@@ -1,87 +1,125 @@
 function [value,grad] = osc_whittle_objective(x,ctx)
-% Evaluate the weighted Whittle objective and its optional analytic gradient by QR factorization.
-% Input:
-%    x:             Optimizer vector (see osc_decode_fit_parameters)
-%    ctx:           Fitting context with the fitted Fourier coefficients ctx.Z,
-%                   angular frequencies ctx.omega and weights ctx.weights
-% Output:
-%    value:         Weighted Whittle negative log likelihood divided by T
-%    grad:          Its gradient with respect to x
-%
-% ctx.Z = fft(globally scaled Y,[],2)/sqrt(T), one-sided. Y is not demeaned.
-% No empirical covariance inverse, determinant, clipping, or hidden jitter.
-%
-% Spectral model:
-%   At angular frequency w, the J-by-J spectral matrix is
-%       S(w) = G*G' + tau^2*I,
-%   with two columns of G per oscillator k,
-%       G(:,2k-1) = sqrt(g1/2)*h,   G(:,2k) = sqrt(g2/2)*conj(h),   h = B(:,2k-1) - 1i*B(:,2k).
-%   g1 and g2 are the oscillator's normalized power at w-theta and w+theta:
-%       g = (1-a^2)/|1 - a*exp(1i*d)|^2 = q/den,   q = 1-a^2,
-%       den = (1-a)^2 + 4*a*sin(d/2)^2,            d = w-theta or w+theta.
-%   The objective is sum_m weight_m*(log det S_m + z_m'*inv(S_m)*z_m)/T,
-%   evaluated through the triangular factor R of [G'; tau*I], so R'*R = S.
-%
-% Gradient:
-%   With W = inv(S) - inv(S)*z*z'*inv(S) and D = 2*W*G, a change dG changes a
-%   term by real(sum(conj(D).*dG)). Since dG(:,col) = G(:,col)*d(log g)/2,
-%   the decay and frequency derivatives need only d(log g).
-    [a,theta,B,tau,decay] = osc_decode_fit_parameters(x,ctx);
+% Normalized Whittle negative log likelihood and analytic gradient.
+% S = H*diag(v)*H' + tau^2*I. Work in blocks to limit scratch space.
+% For gradient calculations W = inv(S)-u*u', u = S \ z.
+    [~,theta,B,tau,decay] = osc_decode_fit_parameters(x(:),ctx);
     J = ctx.J;
     K = ctx.K;
-    M = numel(ctx.omega);
+    left = 1:2:2*K;
+    H = complex(zeros(size(B)));
+    H(:,left) = B(:,left)-1i*B(:,left+1);
+    H(:,left+1) = conj(H(:,left));
+    variance = tau^2;
+    want = nargout>1;
+    if want
+        grad = zeros(numel(x),1);
+        dH = complex(zeros(size(H)));
+    end
     value = 0;
-    grad = zeros(size(x));
-    grad_B = zeros(size(B));
-    for m=1:M
-        G = complex(zeros(J,2*K));
-        amp = zeros(2,K); % sqrt(g/2) for the two columns of each oscillator
-        dg = zeros(2,K); % d(log g)/d(log decay)
-        dt = zeros(2,K); % d(log g)/d(theta)
-        for k=1:K
-            q = -expm1(-2*decay(k));
-            om = -expm1(-decay(k));
-            delta = [ctx.omega(m)-theta(k), ctx.omega(m)+theta(k)];
-            s = sin(delta/2).^2;
-            den = om^2 + 4*a(k)*s;
-            g = q./den;
-            amp(:,k) = sqrt(g/2);
-            h = B(:,2*k-1) - 1i*B(:,2*k);
-            G(:,2*k-1) = amp(1,k)*h;
-            G(:,2*k) = amp(2,k)*conj(h);
-            dg(:,k) = decay(k)*(2*a(k)^2/q - (2*a(k)*om - 4*a(k)*s)./den);
-            dt(:,k) = [1,-1].*2*a(k).*sin(delta)./den;
+    M = numel(ctx.omega);
+    block = max(1,floor(65536/(2*K)));
+    for start=1:block:M
+        bin = start:min(start+block-1,M);
+        wt = reshape(ctx.weights(bin),1,[])/ctx.T;
+        Z = ctx.Z(:,bin);
+        if want
+            [v,gd,gt] = osc_whittle_kernels(ctx.omega(bin),decay,theta);
+            eta = zeros(size(v));
+            noise = 0;
+        else
+            v = osc_whittle_kernels(ctx.omega(bin),decay,theta);
         end
-        [~,R] = qr([G'; tau*eye(J)],0);
-        z = ctx.Z(:,m);
-        white = R'\z;
-        wt = ctx.weights(m)/ctx.T;
-        value = value + wt*(2*sum(log(abs(diag(R)))) + real(white'*white));
-        if nargout < 2
-            continue
+        slow = true(1,numel(bin));
+        if J==1
+            power = abs(H).^2;
+            S = variance + power*v;
+            q = abs(Z).^2./S;
+            value = value + sum(wt.*(log(S)+q));
+            if want
+                W = wt.*(1-q)./S;
+                eta = power.'.*v.*W;
+                dH = dH + 2*H.*(W*v.');
+                noise = 2*variance*sum(W);
+            end
+            slow(:) = false;
+        elseif J==2
+            % Batched Hermitian 2-by-2 elimination. tr(S)^2/det(S) bounds
+            % the condition number. Never divide by a suspect Schur pivot.
+            s = variance + abs(H).^2*v;
+            c = (H(2,:).*conj(H(1,:)))*v;
+            beta = c./s(1,:);
+            pivot = s(2,:)-real(conj(c).*beta);
+            tr = s(1,:)+s(2,:);
+            ok = isfinite(tr) & pivot>0 & tr.^2 <= 2e4*s(1,:).*pivot;
+            slow = ~ok;
+            if any(ok)
+                s1 = s(1,ok);
+                p = pivot(ok);
+                b = beta(ok);
+                z1 = Z(1,ok);
+                r = Z(2,ok)-b.*z1;
+                q = abs(z1).^2./s1 + abs(r).^2./p;
+                w = wt(ok);
+                value = value + sum(w.*(log(s1)+log(p)+q));
+                if want
+                    u2 = r./p;
+                    u1 = z1./s1-conj(b).*u2;
+                    A = w.*(1./s1+abs(b).^2./p-abs(u1).^2);
+                    C = w.*(-b./p-u2.*conj(u1));
+                    D = w.*(1./p-abs(u2).^2);
+                    h1 = H(1,:).';
+                    h2 = H(2,:).';
+                    P = (h1.*A+h2.*conj(C)).*v(:,ok);
+                    Q = (h1.*C+h2.*D).*v(:,ok);
+                    eta(:,ok) = real(conj(h1).*P+conj(h2).*Q);
+                    dH = dH + 2*[sum(P,2).';sum(Q,2).'];
+                    noise = 2*variance*sum(A+D);
+                end
+            end
         end
-        inv_S_z = R\white; % inv(S)*z
-        inv_S_G = R\(R'\G); % inv(S)*G
-        D = 2*(inv_S_G - inv_S_z*(inv_S_z'*G));
-        for k=1:K
-            cols = 2*k-1:2*k;
-            inner = real(sum(conj(D(:,cols)).*G(:,cols),1));
-            grad(k) = grad(k) + wt*sum(inner.*dg(:,k)')/2;
-            grad(K+k) = grad(K+k) + wt*sum(inner.*dt(:,k)')/2;
-            % h = B1 - 1i*B2 enters column 2k-1 directly and column 2k conjugated.
-            c = amp(:,k);
-            grad_B(:,cols(1)) = grad_B(:,cols(1)) + wt*real(c(1)*D(:,cols(1)) + c(2)*D(:,cols(2)));
-            grad_B(:,cols(2)) = grad_B(:,cols(2)) + wt*(-c(1)*imag(D(:,cols(1))) + c(2)*imag(D(:,cols(2))));
+        if any(slow)
+            I = eye(J);
+            for m=find(slow)
+                amp = sqrt(v(:,m)).';
+                G = H.*amp;
+                % The trace of the signal part bounds its largest eigenvalue.
+                useQR = true;
+                if J>2 && sum(abs(G(:)).^2) <= (2e4-1)*variance
+                    [R,flag] = chol(G*G'+variance*I);
+                    useQR = flag~=0;
+                end
+                if useQR
+                    [~,R] = qr([G';tau*I],0);
+                end
+                white = R'\Z(:,m);
+                value = value + wt(m)*(2*sum(log(abs(diag(R))))+real(white'*white));
+                if want
+                    u = R\white;
+                    F = wt(m)*((R\(R'\G))-u*(u'*G));
+                    eta(:,m) = real(sum(conj(G).*F,1)).';
+                    dH = dH + 2*F.*amp;
+                    Ri = R\I;
+                    noise = noise + 2*variance*wt(m)*(sum(abs(Ri(:)).^2)-real(u'*u));
+                end
+            end
         end
-        % d/d(log tau): dS = 2*tau^2*I, and trace(inv(S)) = ||inv(R)||_F^2.
-        Ri = R\eye(J);
-        grad(2*K+1) = grad(2*K+1) + wt*2*tau^2*(sum(abs(Ri(:)).^2) - real(inv_S_z'*inv_S_z));
+        if want
+            d = sum(eta.*gd,2);
+            t = sum(eta.*gt,2);
+            grad(1:K) = grad(1:K) + d(left)+d(left+1);
+            grad(K+1:2*K) = grad(K+1:2*K) + t(left)+t(left+1);
+            grad(2*K+1) = grad(2*K+1)+noise;
+        end
     end
-    if nargout > 1
-        grad_C = ctx.map'*grad_B;
-        grad(2*K+2:end) = grad_C(ctx.free);
+    if want
+        dB = zeros(size(B));
+        dB(:,left) = real(dH(:,left)+dH(:,left+1));
+        dB(:,left+1) = imag(dH(:,left+1)-dH(:,left));
+        dC = ctx.map'*dB;
+        grad(2*K+2:end) = dC(ctx.free);
+        grad = reshape(grad,size(x));
     end
-    if ~isfinite(value) || (nargout > 1 && any(~isfinite(grad)))
+    if ~isfinite(value) || (want && any(~isfinite(grad(:))))
         error('osc_decomp:Nonfinite','The Whittle likelihood or its gradient is not finite at a trial point.');
     end
 end

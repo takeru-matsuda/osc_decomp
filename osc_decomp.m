@@ -13,12 +13,18 @@ function [osc_param,osc_AIC,osc_mean,osc_cov,osc_phase] = osc_decomp(Y,fs,MAX_OS
 %    'Solver':      'fmincon' (default) or 'fminunc' (quasi-Newton in
 %                   transformed coordinates)
 %    'FixedOrder':  true to fit only K = MAX_OSC and return one model slice
+%    'Grow':        optionally screen one extra multichannel Whittle start
+%                   from the preceding order (default false)
+% Requesting only parameters and AIC skips state smoothing.
 %
 % Output:
 %    osc_param:     Estimated parameters (MAX_OSC x (2J+1)*MAX_OSC+1). Row K holds
 %                   [a_1..a_K, f_1..f_K (Hz), sigma2_1..sigma2_K,
 %                    loading pairs for channels 2..J, tau2], padded with zeros
-%    osc_AIC:       AIC for each K (1 x MAX_OSC); Whittle uses the fitted Fourier bins
+%    osc_AIC:       AIC for each K (1 x MAX_OSC). With full band and stride 1,
+%                   use the Gaussian likelihood at the fitted parameters.
+%                   This gives an approximate AIC for Whittle estimates.
+%                   Restricted bands or larger strides use Whittle on the fitted bins.
 %    osc_mean:      Smoothed state means (2*MAX_OSC x T x MAX_OSC)
 %    osc_cov:       Smoothed state covariances (2*MAX_OSC x 2*MAX_OSC x T x MAX_OSC)
 %    osc_phase:     Oscillator phases in radians (MAX_OSC x T x MAX_OSC)
@@ -38,10 +44,10 @@ function [osc_param,osc_AIC,osc_mean,osc_cov,osc_phase] = osc_decomp(Y,fs,MAX_OS
     if size(Y,1) == 1
         kalman_cutoff = 500;
     end
-    [objective,bins,ss_interval,orders,solver] = osc_parse_fit_options( ...
+    [objective,bins,ss_interval,orders,solver,grow,score_whittle] = osc_parse_fit_options( ...
         size(Y,2),fs,kalman_cutoff,varargin);
     % An integer-typed rate would make the exported parameters integer-valued.
     fs = double(fs);
     [osc_param,osc_AIC,osc_mean,osc_cov,osc_phase] = osc_fit_model_orders( ...
-        Y,fs,orders,objective,ss_interval,bins,solver);
+        Y,fs,orders,objective,ss_interval,bins,solver,score_whittle,grow,nargout);
 end

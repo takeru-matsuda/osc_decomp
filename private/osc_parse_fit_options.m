@@ -1,4 +1,4 @@
-function [objective,bins,ss_interval,orders,solver] = osc_parse_fit_options(T,fs,kalman_cutoff,args)
+function [objective,bins,ss_interval,orders,solver,grow,score_whittle] = osc_parse_fit_options(T,fs,kalman_cutoff,args)
 % Parse the likelihood, frequency range, Fourier-bin stride, model orders and solver.
 % Input:
 %    T:             Number of samples
@@ -11,8 +11,11 @@ function [objective,bins,ss_interval,orders,solver] = osc_parse_fit_options(T,fs
 %    ss_interval:   Fourier-bin stride (integer)
 %    orders:        Numbers of oscillators to fit
 %    solver:        'fmincon' or 'fminunc'
+%    grow:          Optional multichannel Whittle proposal (logical)
+%    score_whittle: Score the selected Fourier bins instead of the full record
     validateattributes(fs,{'numeric'},{'real','scalar','finite','positive'},'osc_decomp','fs');
-    option_names = {'FixedOrder','Solver'};
+    grow = false;
+    option_names = {'FixedOrder','Solver','Grow'};
     is_named_option = @(v) (ischar(v) || isStringScalar(v)) && any(strcmpi(v,option_names));
     MAX_OSC = 5;
     if ~isempty(args) && ~is_named_option(args{1})
@@ -29,9 +32,11 @@ function [objective,bins,ss_interval,orders,solver] = osc_parse_fit_options(T,fs
         options.PartialMatching = false;
         addParameter(options,'FixedOrder',false,@(v) islogical(v) && isscalar(v));
         addParameter(options,'Solver',solver);
+        addParameter(options,'Grow',false,@(v) islogical(v) && isscalar(v));
         parse(options,args{first_option:end});
         fixed_order = options.Results.FixedOrder;
         solver = options.Results.Solver;
+        grow = options.Results.Grow;
         mustBeTextScalar(solver);
         solver = lower(char(solver));
         if ~ismember(solver,{'fmincon','fminunc'})
@@ -56,7 +61,9 @@ function [objective,bins,ss_interval,orders,solver] = osc_parse_fit_options(T,fs
     end
     optional = {[],[]};
     optional(1:numel(args)) = args;
-    [bins,~,ss_interval] = oscutil.osc_frequency_bins(T,fs,optional{1},optional{2},objective);
+    [bins,restricted,ss_interval] = oscutil.osc_frequency_bins(T,fs,optional{1},optional{2},objective);
+    % A restricted range can include every bin when the record length is odd.
+    score_whittle = restricted || ss_interval>1;
     if numel(bins) < MAX_OSC
         error('osc_decomp:TooManyOscillators', ...
             'MAX_OSC=%d exceeds the %d Fourier bins in the frequency range.',MAX_OSC,numel(bins));

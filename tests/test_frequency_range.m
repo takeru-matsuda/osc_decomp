@@ -98,7 +98,7 @@ function test_frequency_range
     [a{1:5}] = osc_decomp(Y(1,:),fs,1,'whittle');
     [b{1:5}] = osc_decomp(Y(1,:),fs,1,'whittle',1,[0 fs/2]);
     assert(isequaln(a,b));
-    check_fit(Y(1,:),fs,a{:},[0 fs/2]);
+    check_gaussian_aic(Y(1,:),fs,a{1},a{2});
     [ss_interval_only{1:5}] = osc_decomp(Y(1,:),fs,1,'whittle',2);
     [full_band{1:5}] = osc_decomp(Y(1,:),fs,1,'whittle',[],2);
     assert(isequal(ss_interval_only,full_band));
